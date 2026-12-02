@@ -216,7 +216,9 @@ select, input[type=number], input[type=text] { font: inherit; color: var(--text-
       </ul>
     </div>
     <div id="ui" style="display:none">
-      <p class="hint">Drag on a chart = zoom in · double-click = whole log · <kbd>←</kbd><kbd>→</kbd> pan · <kbd>+</kbd><kbd>−</kbd> zoom · drag the strip below to move the window · click a legend name to hide / show it. Red bands = FAIL / limit 2 (valve forced to 0 %).</p>
+      <p class="hint"><b>Mouse:</b> drag on a chart = zoom in · double-click = whole log · <kbd>←</kbd><kbd>→</kbd> pan · <kbd>+</kbd><kbd>−</kbd> zoom.
+        <b>Phone:</b> slide = move the cursor · double-tap, keep the finger down and slide = zoom to that area · double-tap = whole log.
+        Drag the strip below to move the window · tap a legend name to hide / show it. Red bands = FAIL / limit 2 (valve forced to 0 %).</p>
       <div class="chips" id="chips"></div>
       <div id="stats"></div>
       <div class="panel" id="nav"></div>
@@ -608,6 +610,7 @@ function fmtTick(v, step) { const d = step >= 1 ? 0 : Math.min(3, Math.ceil(-Mat
 // ============================================================
 //  One chart panel
 // ============================================================
+let lastTap = { t: 0, x: 0, chart: null };            // phone: the last short tap (double-tap detection)
 const PAD_L = 92, PAD_R = 10, PAD_T = 6, PAD_B = 18;
 class Chart {
   constructor(def, host, isNav) {
@@ -809,7 +812,7 @@ class Chart {
   }
   bindEvents() {
     const ov = this.ov;
-    let drag = null;
+    let drag = null, lastPtr = "mouse";
     const pos = e => { const b = ov.getBoundingClientRect(); return e.clientX - b.left; };
     ov.addEventListener("pointerdown", e => {
       ov.setPointerCapture(e.pointerId);
@@ -818,10 +821,22 @@ class Chart {
         const a = this.xPx(view.x0), b = this.xPx(view.x1);
         drag = (x >= a - 4 && x <= b + 4 && b - a < this.pw - 4) ? { mode: "pan", x, v0: view.x0, v1: view.x1 } : { mode: "sel", x };
         ov.style.cursor = "grabbing";
+      } else if (e.pointerType === "touch") {
+        // PHONE: slide = move the cursor.  Double-tap and keep the finger down + slide = select the area to zoom.
+        const now = performance.now();
+        if (lastTap.chart === this && now - lastTap.t < 350 && Math.abs(x - lastTap.x) < 40) {
+          drag = { mode: "sel", x, touch: true, v0: view.x0, v1: view.x1 };
+          lastTap.t = 0;
+        } else {
+          drag = { mode: "cur", x, t0: now };
+          cursorX = this.pxX(x); charts.forEach(c => c.drawOverlay());
+        }
       } else drag = { mode: e.shiftKey ? "pan" : "sel", x, v0: view.x0, v1: view.x1 };
+      lastPtr = e.pointerType;
     });
     ov.addEventListener("pointermove", e => {
       const x = pos(e);
+      if (drag && drag.mode === "cur") { cursorX = this.pxX(x); charts.forEach(c => c.drawOverlay()); return; }   // finger moves the cursor
       if (drag && drag.mode === "pan") {
         stopFollow();
         const dx = (x - drag.x) / this.pw * (this.isNav ? (LOG.xmax - LOG.xmin) : -(drag.v1 - drag.v0));
@@ -838,6 +853,13 @@ class Chart {
     ov.addEventListener("pointerup", e => {
       if (!drag) return;
       const x = pos(e);
+      if (drag.mode === "cur") {                                    // finger lifted: the cursor stays; a short tap may be the 1st of a double-tap
+        lastTap = (Math.abs(x - drag.x) < 12 && performance.now() - drag.t0 < 300) ? { t: performance.now(), x, chart: this } : { t: 0, x: 0, chart: null };
+        drag = null; charts.forEach(c => c.drawOverlay()); return;
+      }
+      if (drag.touch && Math.abs(x - drag.x) <= 5) {                // double-tap without sliding: whole log
+        drag = null; stopFollow(); setView(LOG.xmin, LOG.xmax); return;
+      }
       if (drag.mode === "sel" && Math.abs(x - drag.x) > 5) {
         stopFollow();
         const a = this.pxX(Math.min(x, drag.x)), b = this.pxX(Math.max(x, drag.x)); setView(a, b);
@@ -854,7 +876,7 @@ class Chart {
     ov.addEventListener("pointerleave", e => {
       if (e.pointerType === "touch") return;                       // finger lifted: keep the values of the tap on screen
       if (drag) return; if (!this.isNav) { cursorX = null; charts.forEach(c => c.drawOverlay()); } hideTip(); });
-    ov.addEventListener("dblclick", () => { stopFollow(); setView(LOG.xmin, LOG.xmax); });
+    ov.addEventListener("dblclick", () => { if (lastPtr === "touch") return; stopFollow(); setView(LOG.xmin, LOG.xmax); });   // (touch has its own double-tap)
     ov.addEventListener("wheel", e => {
       if (!(e.ctrlKey || e.altKey) && !this.isNav) return;     // plain wheel scrolls the page; Ctrl / Alt + wheel zooms
       e.preventDefault();
