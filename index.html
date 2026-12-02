@@ -57,6 +57,16 @@ main { padding: 12px 16px 40px; max-width: 1600px; margin: 0 auto; }
 .leg i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
 .leg b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; min-width: 3ch; }
 .leg.off { opacity: .35; }
+.panel { transition: box-shadow .4s; } .panel.moved { box-shadow: 0 0 0 2px var(--accent); }
+.pmove { margin-left: auto; display: inline-flex; gap: 4px; align-self: center; }
+.pmove button { font: inherit; font-size: 13px; line-height: 1; width: 30px; height: 26px; border: 1px solid var(--border); border-radius: 6px;
+                background: var(--surface-1); color: var(--text-secondary); cursor: pointer; padding: 0; touch-action: manipulation; }
+.pmove button:hover:not(:disabled) { color: var(--text-primary); border-color: var(--text-muted); }
+.pmove button:disabled { opacity: .3; cursor: default; }
+.obdlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 0 12px; max-height: 420px; overflow: auto; }
+.obdrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--grid); }
+.obdrow .lbl { color: var(--text-secondary); font-size: 12.5px; } .obdrow .lbl b { color: var(--text-muted); font-weight: 400; font-size: 11px; margin-right: 4px; font-variant-numeric: tabular-nums; }
+.obdrow.on .lbl { color: var(--text-primary); }
 .cwrap { position: relative; }
 .cwrap canvas { display: block; width: 100%; }
 .cwrap canvas.ov { position: absolute; left: 0; top: 0; cursor: crosshair; touch-action: pan-y; }   /* finger: vertical swipe scrolls the page */
@@ -270,6 +280,31 @@ const PLOT_KEYS = { oilTemp: "oilT", oilPress: "oilP", coolant: "clt", rpmMult: 
 
 function num(v) { if (v === undefined || v === "--" || v === "-") return NaN; const n = parseFloat(v); return isNaN(n) ? NaN : n; }
 function kvs(s) { const o = {}; const re = /([A-Za-z][\w/]*):(-?[\d.]+)/g; let m; while ((m = re.exec(s))) o[m[1]] = +m[2]; return o; }
+
+// extra OBD PIDs (firmware ObdExtra.cpp decodes these): pid -> [name, unit, decimals]
+const OBD_PIDS = {
+  0x04: ["Engine load", "%", 1], 0x06: ["Short fuel trim B1", "%", 1], 0x07: ["Long fuel trim B1", "%", 1], 0x08: ["Short fuel trim B2", "%", 1],
+  0x09: ["Long fuel trim B2", "%", 1], 0x0A: ["Fuel pressure", "kPa", 0], 0x0E: ["Ignition timing", "° BTDC", 1], 0x10: ["MAF air flow", "g/s", 2],
+  0x11: ["Throttle position", "%", 1], 0x14: ["O2 B1S1", "V", 3], 0x15: ["O2 B1S2", "V", 3], 0x16: ["O2 B1S3", "V", 3], 0x17: ["O2 B1S4", "V", 3],
+  0x18: ["O2 B2S1", "V", 3], 0x19: ["O2 B2S2", "V", 3], 0x1A: ["O2 B2S3", "V", 3], 0x1B: ["O2 B2S4", "V", 3], 0x1F: ["Run time", "s", 0],
+  0x21: ["Distance with MIL", "km", 0], 0x22: ["Fuel rail pressure (rel.)", "kPa", 1], 0x23: ["Fuel rail pressure", "kPa", 0],
+  0x24: ["O2 S1 lambda", "λ", 3], 0x25: ["O2 S2 lambda", "λ", 3], 0x26: ["O2 S3 lambda", "λ", 3], 0x27: ["O2 S4 lambda", "λ", 3],
+  0x28: ["O2 S5 lambda", "λ", 3], 0x29: ["O2 S6 lambda", "λ", 3], 0x2A: ["O2 S7 lambda", "λ", 3], 0x2B: ["O2 S8 lambda", "λ", 3],
+  0x2C: ["EGR commanded", "%", 1], 0x2D: ["EGR error", "%", 1], 0x2E: ["EVAP purge", "%", 1], 0x2F: ["Fuel level", "%", 1],
+  0x30: ["Warm-ups since clear", "", 0], 0x31: ["Distance since clear", "km", 0], 0x32: ["EVAP vapor pressure", "Pa", 1], 0x33: ["Barometric pressure", "kPa", 0],
+  0x35: ["O2 S1 lambda (current)", "λ", 3], 0x36: ["O2 S2 lambda (current)", "λ", 3], 0x37: ["O2 S3 lambda (current)", "λ", 3], 0x38: ["O2 S4 lambda (current)", "λ", 3],
+  0x39: ["O2 S5 lambda (current)", "λ", 3], 0x3A: ["O2 S6 lambda (current)", "λ", 3], 0x3B: ["O2 S7 lambda (current)", "λ", 3],
+  0x3D: ["Cat temp B2S1", "°C", 1], 0x3E: ["Cat temp B1S2", "°C", 1], 0x3F: ["Cat temp B2S2", "°C", 1],
+  0x42: ["Battery voltage", "V", 2], 0x43: ["Absolute load", "%", 1], 0x44: ["Commanded lambda", "λ", 3], 0x45: ["Relative throttle", "%", 1],
+  0x46: ["Ambient air temp", "°C", 0], 0x47: ["Throttle B", "%", 1], 0x48: ["Throttle C", "%", 1], 0x49: ["Accel pedal D", "%", 1],
+  0x4A: ["Accel pedal E", "%", 1], 0x4B: ["Accel pedal F", "%", 1], 0x4C: ["Commanded throttle", "%", 1], 0x4D: ["Time with MIL", "min", 0],
+  0x4E: ["Time since clear", "min", 0], 0x52: ["Ethanol", "%", 1], 0x59: ["Fuel rail pressure (abs.)", "kPa", 0], 0x5A: ["Relative pedal", "%", 1],
+  0x5B: ["Hybrid battery", "%", 1], 0x5C: ["Engine oil temp", "°C", 0], 0x5D: ["Injection timing", "°", 1], 0x5E: ["Fuel rate", "L/h", 2],
+  0x61: ["Driver demand torque", "%", 0], 0x62: ["Actual torque", "%", 0], 0x63: ["Reference torque", "Nm", 0],
+};
+const hex2 = n => n.toString(16).toUpperCase().padStart(2, "0");
+const obdInfo = key => { const pid = parseInt(key.slice(1), 16), d = OBD_PIDS[pid]; return { pid, name: d ? d[0] : "PID 0x" + hex2(pid), unit: d ? d[1] : "", dec: d ? d[2] : 2 }; };
+const OBD_KEY = /^x[0-9A-F]{2}$/;
 
 function parseE(L) {
   const d = { pidOn: 0, warn: 0, fail: 0, alert: 0, rec: 0, limit2: 0 };
@@ -524,6 +559,10 @@ function panelDefs(L) {
   P.push({ id: "oilP", group: "Engine", title: "Oil pressure", unit: "bar", ds: E, series: [s("oilP", "Oil press", 2)] });
   P.push({ id: "egt", group: "Engine", title: "EGT", unit: "°C", ds: E, series: [s("egt", "EGT", 0)] });
   P.push({ id: "afr", group: "Engine", title: "Air fuel ratio", unit: "AFR", ds: E, series: [s("afr", "AFR", 2)] });
+  for (const k of Object.keys(E.c).filter(k => OBD_KEY.test(k)).sort()) {   // extra OBD PIDs chosen in Settings
+    const o = obdInfo(k);
+    P.push({ id: k, group: "OBD extra", title: o.name, unit: o.unit || "value", ds: E, series: [s(k, o.name, o.dec)] });
+  }
   P.push({ id: "duty", group: "Boost ctrl", title: "MAC valve duty", unit: "%", ds: E,
            series: [s("base", "Base (map)", 1), s("mapDuty", "Map duty ×rpm ×gear", 1), s("pidTrim", "PID trim", 1), s("macDuty", "MAC duty (out)", 1)] });
   P.push({ id: "mult", group: "Boost ctrl", title: "Correction multipliers", unit: "%", ds: E, series: [s("xRpm", "RPM mult", 0), s("xGear", "Gear mult", 0)] });
@@ -578,6 +617,33 @@ const DEFAULT_ON = ["rpm", "boost", "duty", "mult", "gear", "flags", "temps", "o
 let shown = new Set(DEFAULT_ON);
 try { const v = JSON.parse(localStorage.getItem("pbv_shown") || "null"); if (Array.isArray(v)) shown = new Set(v); } catch (e) {}
 const saveShown = () => { try { localStorage.setItem("pbv_shown", JSON.stringify([...shown])); } catch (e) {} };
+// chart order (the ▲ ▼ buttons): ids in screen order; charts not in the list keep their place after the listed ones
+let chartOrder = [];
+try { const v = JSON.parse(localStorage.getItem("pbv_order") || "null"); if (Array.isArray(v)) chartOrder = v; } catch (e) {}
+const saveOrder = () => { try { localStorage.setItem("pbv_order", JSON.stringify(chartOrder)); } catch (e) {} };
+// extra OBD PIDs: shown the first time they appear (hiding one later is remembered)
+let seenX = new Set();
+try { const v = JSON.parse(localStorage.getItem("pbv_seenx") || "null"); if (Array.isArray(v)) seenX = new Set(v); } catch (e) {}
+function orderedDefs() {
+  for (const d of defs) if (!chartOrder.includes(d.id)) {           // a new chart: after the chart it follows in the default list
+    const i = defs.indexOf(d); let at = -1;
+    for (let j = i - 1; j >= 0 && at < 0; j--) at = chartOrder.indexOf(defs[j].id);
+    chartOrder.splice(at + 1, 0, d.id);
+  }
+  return chartOrder.map(id => defs.find(d => d.id === id)).filter(Boolean);
+}
+function moveChart(id, dir) {                                         // one step past the next SHOWN chart
+  const vis = orderedDefs().filter(d => d.available && shown.has(d.id)).map(d => d.id);
+  const i = vis.indexOf(id), j = i + dir;
+  if (i < 0 || j < 0 || j >= vis.length) return;
+  chartOrder.splice(chartOrder.indexOf(id), 1);
+  chartOrder.splice(dir > 0 ? chartOrder.indexOf(vis[j]) + 1 : chartOrder.indexOf(vis[j]), 0, id);
+  saveOrder();
+  const before = charts.find(c => c.def.id === id), top0 = before ? before.el.getBoundingClientRect().top : 0;
+  renderCharts();
+  const after = charts.find(c => c.def.id === id);                    // keep the moved chart under the finger / pointer
+  if (after) { window.scrollBy(0, after.el.getBoundingClientRect().top - top0); after.el.classList.add("moved"); setTimeout(() => after.el.classList.remove("moved"), 400); }
+}
 
 // ---- helpers ----
 function lowerBound(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; }
@@ -613,7 +679,7 @@ function fmtTick(v, step) { const d = step >= 1 ? 0 : Math.min(3, Math.ceil(-Mat
 let lastTap = { t: 0, x: 0, chart: null };            // phone: the last short tap (double-tap detection)
 const PAD_L = 92, PAD_R = 10, PAD_T = 6, PAD_B = 18;
 class Chart {
-  constructor(def, host, isNav) {
+  constructor(def, host, isNav, isFirst, isLast) {
     this.def = def; this.isNav = !!isNav;
     this.hidden = new Set();
     const el = document.createElement("div"); el.className = "panel"; el.dataset.id = def.id;
@@ -627,6 +693,15 @@ class Chart {
       if (!isNav) lg.onclick = () => { this.hidden.has(i) ? this.hidden.delete(i) : this.hidden.add(i); lg.classList.toggle("off"); this.draw(); this.drawOverlay(); };
       head.appendChild(lg); this.legs.push(lg.querySelector("b"));
     });
+    if (!isNav) {                                                    // ▲ ▼: move this chart one place up / down
+      const mv = document.createElement("span"); mv.className = "pmove";
+      mv.innerHTML = `<button type="button" aria-label="Move chart up" title="Move up"${isFirst ? " disabled" : ""}>▲</button>` +
+                     `<button type="button" aria-label="Move chart down" title="Move down"${isLast ? " disabled" : ""}>▼</button>`;
+      const [up, dn] = mv.querySelectorAll("button");
+      up.onclick = e => { e.stopPropagation(); moveChart(def.id, -1); };
+      dn.onclick = e => { e.stopPropagation(); moveChart(def.id, +1); };
+      head.appendChild(mv);
+    }
     el.appendChild(head);
     const wrap = document.createElement("div"); wrap.className = "cwrap";
     this.cv = document.createElement("canvas"); this.ov = document.createElement("canvas"); this.ov.className = "ov";
@@ -926,6 +1001,9 @@ function computeBands() {
 }
 function build() {
   defs = panelDefs(LOG);
+  let newX = false;
+  for (const d of defs) if (OBD_KEY.test(d.id) && d.available && !seenX.has(d.id)) { seenX.add(d.id); shown.add(d.id); newX = true; }
+  if (newX) { saveShown(); try { localStorage.setItem("pbv_seenx", JSON.stringify([...seenX])); } catch (e) {} }
   computeBands();
   // chips
   const ch = $("chips"); ch.innerHTML = "";
@@ -957,7 +1035,8 @@ function build() {
 
 function renderCharts() {
   const host = $("charts"); host.innerHTML = ""; charts.length = 0;
-  for (const d of defs) if (d.available && shown.has(d.id)) { const c = new Chart(d, host); charts.push(c); }
+  const list = orderedDefs().filter(d => d.available && shown.has(d.id));
+  list.forEach((d, i) => { const c = new Chart(d, host, false, i === 0, i === list.length - 1); charts.push(c); });
   if (!charts.length) host.innerHTML = '<p class="hint">Pick a chart above.</p>';
   charts.forEach(c => c.layout());
   setView(view.x0, view.x1);
@@ -1254,6 +1333,7 @@ async function btOpen(again) {
       startLive();
       sendReportChoice();
       btSend("G");
+      btSend("P ?");                                   // extra OBD PIDs: what the ECU has + what is chosen
       return true;
     } catch (e) {
       lastErr = e;
@@ -1315,6 +1395,7 @@ function handleLine(L) {
   const c = L[0];
   if (c === "E" || c === "C" || c === "S" || c === "I") liveLine(L);
   else if (c === "K" || c === "H" || c === "X" || c === "O" || c === "V") setLine(L);
+  else if (c === "P") obdLine(L);
 }
 
 $("bConn").onclick = btConnectClick;
@@ -1388,6 +1469,18 @@ function renderLive() {
     el.className = "tile" + (t.big ? " big" : "") + (cls ? " " + cls : "");
     el.querySelector(".st").textContent = st;
   }
+  // extra OBD PIDs: a tile for each one in the E line
+  const host = $("tiles");
+  for (const k of Object.keys(d).filter(k => OBD_KEY.test(k))) {
+    let el = $("tile-" + k);
+    if (!el) {
+      const o = obdInfo(k); el = document.createElement("div"); el.className = "tile"; el.id = "tile-" + k; el.dataset.x = "1";
+      el.innerHTML = `<div class="tl"><span>${esc(o.name)}</span><span class="st"></span></div><div class="tv"><span>–</span>${o.unit ? `<small>${esc(o.unit)}</small>` : ""}</div>`;
+      host.appendChild(el);
+    }
+    el.querySelector(".tv span").textContent = isNaN(d[k]) ? "–" : d[k].toFixed(obdInfo(k).dec);
+  }
+  host.querySelectorAll('.tile[data-x]').forEach(el => { el.style.display = d[el.id.slice(5)] === undefined ? "none" : ""; });
   const c = lastC, s = c && c.s;
   const parts = [];
   if (bt.state === "ready") parts.push(`Bluetooth ${(bt.rateB / 1000).toFixed(1)} kB/s, ${bt.rateL} lines/s` + (bt.mtu ? `, packet ${bt.mtu - 3} B` : ""));
@@ -1499,12 +1592,61 @@ function renderSettings() {
        fSeg("c.extmap", "Boost from", [[0, "Car (OBD)"], [1, "External"]]) +
        fSeg("c.extspd", "Speed from", [[0, "Car (OBD)"], [1, "Wheel sensor"]]) +
        `<p class="hint">Silent = nothing is sent on the CAN bus (for a scan tool). No live engine data while silent.</p></div>`;
+  h += `<div class="card" id="obdCard"></div>`;
   h += `</div>`;
   $("setBody").innerHTML = h;
   SET.rendered = true;
   renderMapRows();
   for (const k in SET.val) updateField(k, "");
+  renderObd();
 }
+
+// ============================================================
+//  Extra OBD PIDs: the ECU list (read at start_log) and the choice (saved on the device by itself)
+// ============================================================
+const OBD = { state: "", sup: null, dec: null, sel: [], busy: {} };
+const bitOn = (hex, pid) => !!hex && (parseInt(hex.substr((pid >> 3) * 2, 2), 16) & (0x80 >> (pid & 7))) !== 0;
+function obdLine(L) {
+  const p = L.trim().split(/\s+/);
+  if (p[1] === "sup") { OBD.state = p[2]; OBD.sup = p[3]; OBD.dec = p[4]; }
+  else if (p[1] === "sel") { OBD.sel = (p[2] || "").split(",").filter(Boolean).map(h => parseInt(h, 16)); OBD.busy = {}; }
+  else if (p[1] === "err") { const pid = parseInt(p[2], 16); delete OBD.busy[pid]; toast(`PID ${p[2]}: ${p.slice(3).join(" ")}`); }
+  renderObd();
+}
+function renderObd() {
+  const el = $("obdCard"); if (!el) return;
+  const st = OBD.state, n = OBD.sel.length;
+  const stTxt = { "": "Not read yet.", none: "The ECU list is read at start_log.", wait: "Waiting to ask the ECU…", scan: "Asking the ECU…",
+                  ok: "", fail: "The ECU did not answer: the list is not known." }[st] ?? st;
+  let list = [];
+  for (const k in OBD_PIDS) {
+    const pid = +k, on = OBD.sel.includes(pid);
+    if (on || (st === "ok" ? bitOn(OBD.sup, pid) : false)) list.push(pid);
+  }
+  list.sort((a, b) => a - b);
+  let h = `<h3>Extra OBD PIDs <small style="font-weight:400;color:var(--text-muted)">${n} / 6 on</small></h3>` +
+          `<p class="hint">Asked with priority 1 next to the live PIDs. On = a chart in Charts + a tile in Live. Saved on the device by itself (kept after reboot).</p>`;
+  if (stTxt) h += `<p class="hint">${stTxt}</p>`;
+  if (list.length) {
+    h += `<div class="obdlist">` + list.map(pid => {
+      const d = OBD_PIDS[pid], on = OBD.sel.includes(pid), busy = pid in OBD.busy;
+      const full = !on && n >= 6;
+      return `<div class="obdrow${on ? " on" : ""}"><span class="lbl"><b>${hex2(pid)}</b>${esc(d[0])}${d[1] ? ` <small style="color:var(--text-muted)">${esc(d[1])}</small>` : ""}</span>` +
+             `<span class="seg" data-obd="${pid}"><button type="button" data-v="1" class="${on ? "on" : ""}"${full || busy ? " disabled" : ""}>on</button>` +
+             `<button type="button" data-v="0" class="${on ? "" : "on"}"${busy ? " disabled" : ""}>off</button></span></div>`;
+    }).join("") + `</div>`;
+  } else if (st === "ok") h += `<p class="hint">The ECU supports none of the extra PIDs this firmware can show.</p>`;
+  h += `<div class="row"><span class="lbl">ECU list<small>01 00 / 20 / 40 … (also done by start_log)</small></span><span class="ctl"><button type="button" id="bObdScan"${st === "scan" || st === "wait" ? " disabled" : ""}>Read again from ECU</button></span></div>`;
+  el.innerHTML = h;
+}
+$("setBody").addEventListener("click", e => {
+  if (e.target.id === "bObdScan") { OBD.state = "wait"; renderObd(); btSend("P scan"); return; }
+  const b = e.target.closest("[data-obd] button"); if (!b || b.disabled) return;
+  const pid = +b.closest("[data-obd]").dataset.obd, on = b.dataset.v === "1";
+  if (on === OBD.sel.includes(pid)) return;
+  OBD.busy[pid] = 1; renderObd();
+  btSend(`P ${hex2(pid)} ${on ? 1 : 0}`);
+});
 
 function renderMapRows() {
   const m = SET.mapTab;
@@ -1600,7 +1742,7 @@ function updateSettingsState() {
   $("setBody").classList.toggle("locked", SET.locked || !ready);
 }
 
-$("bReload").onclick = () => { SET.loaded = false; updateSettingsState(); btSend("G"); };
+$("bReload").onclick = () => { SET.loaded = false; updateSettingsState(); btSend("G"); btSend("P ?"); };
 $("bSave").onclick = () => btSend("W");
 
 // ============================================================
