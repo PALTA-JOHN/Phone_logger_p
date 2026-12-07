@@ -555,9 +555,9 @@ function panelDefs(L) {
   const carMap = "x0B" in E.c;                     // the car's MAP sensor (extra PID 0B): drawn in the boost chart to compare
   const bs = [s("boost", carMap ? "External MAP" : "Boost", 2)];
   if (carMap) bs.push(s("x0B", "Car MAP (OBD)", 2));
-  if ("pred" in E.c) bs.push(s("pred", "Look-ahead", 2));   // the boost the controller expects (firmware with look-ahead)
   P.push({ id: "boost", group: "Engine", title: carMap ? "Boost: external vs car MAP" : "Boost", unit: "bar", ds: E, series: bs });
   if ("rate" in E.c) P.push({ id: "rate", group: "Boost ctrl", title: "Boost rise speed", unit: "bar/s", ds: E, series: [s("rate", "Rise", 1)] });
+  if ("brk" in E.c) P.push({ id: "brk", group: "Boost ctrl", title: "Spool brake", unit: "duty %", ds: E, series: [s("brk", "Brake", 1)] });
   P.push({ id: "speed", group: "Engine", title: "Speed", unit: "km/h", ds: E, series: [s("speed", "Speed", 0)] });
   P.push({ id: "gear", group: "Engine", title: "Gear", unit: "0 = unknown", ds: E, series: [s("gear", "Gear", 0, { step: true })], yMin: 0, yMax: 5 });
   P.push({ id: "temps", group: "Engine", title: "Temperatures", unit: "°C", ds: E, series: [s("oilT", "Oil temp", 0), s("clt", "Coolant", 0), s("iat", "Intake air", 0)] });
@@ -1568,7 +1568,7 @@ function renderSettings() {
        fSeg("b.map", "Active map", SET.maps.map((n, i) => [i, n])) +
        fNum("b.freq", "Valve frequency", "Hz", "10 … 100 Hz, default 35") +
        fNum("b.maxc", "Max PID correction", "%", "duty % the PID may take away") +
-       fNum("b.look", "Look-ahead", "ms", "fast spool: acts on the boost expected this much later. 0 = off, default 150") + `</div>`;
+       fNum("b.brake", "Spool brake", "%/(bar/s)", "fast spool near the target: duty % taken away per bar/s of rise. 0 = off, default 10") + `</div>`;
   h += `<div class="card" id="mapCard"><h3>Map settings</h3><div class="row maptabs"><span class="lbl">Map</span><span class="seg" id="mapTabs">` +
        maps.map(([v, n]) => `<button type="button" data-m="${v}">${n}</button>`).join("") + `</span></div><div id="mapRows"></div>` +
        `<p class="hint">start ≤ target ≤ warn ≤ fail: when one value passes another, the device moves the other one along (like on the screen).</p></div>`;
