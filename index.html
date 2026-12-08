@@ -11,6 +11,7 @@
   --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #8a8984;
   --accent: #2a78d6;
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --s9: #00a3b8; --s10: #8c6d3f; --s11: #b83fb0; --s12: #5c7d00;
   --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
   --band: rgba(208, 59, 59, 0.09); --sel: rgba(42, 120, 214, 0.14);
 }
@@ -21,6 +22,7 @@
     --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e87;
     --accent: #3987e5;
     --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+    --s9: #22b8cc; --s10: #b8955c; --s11: #cf6cc8; --s12: #8fae2e;
     --band: rgba(208, 59, 59, 0.16); --sel: rgba(57, 135, 229, 0.20);
   }
 }
@@ -57,6 +59,20 @@ main { padding: 12px 16px 40px; max-width: 1600px; margin: 0 auto; }
 .leg i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
 .leg b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; min-width: 3ch; }
 .leg.off { opacity: .35; }
+.leg i.dash { background: none !important; border-top: 2px dashed; height: 0; }
+.ymode { display: inline-flex; align-items: center; gap: 6px; }
+.yman { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.yman input { width: 74px; padding: 2px 5px; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.yman button { font: inherit; font-size: 11px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-1); color: var(--text-secondary); padding: 2px 6px; cursor: pointer; }
+.cbtn { font: inherit; font-size: 12px; border: 1px solid var(--accent); color: var(--accent); background: var(--surface-1); border-radius: 6px; padding: 2px 9px; cursor: pointer; }
+.cbtn.on { background: var(--accent); color: #fff; }
+.cnorm { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+.picker { border-top: 1px solid var(--grid); margin: 4px 4px 6px; padding-top: 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 8px 14px; max-height: 360px; overflow: auto; }
+.picker .pg { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-muted); margin-bottom: 2px; }
+.picker label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-secondary); padding: 2px 0; cursor: pointer; }
+.picker label.on { color: var(--text-primary); }
+.picker label i { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+.cempty { padding: 18px 10px 22px; text-align: center; color: var(--text-muted); font-size: 12.5px; }
 .panel { transition: box-shadow .4s; } .panel.moved { box-shadow: 0 0 0 2px var(--accent); }
 .pmove { margin-left: auto; display: inline-flex; gap: 4px; align-self: center; }
 .pmove button { font: inherit; font-size: 13px; line-height: 1; width: 30px; height: 26px; border: 1px solid var(--border); border-radius: 6px;
@@ -214,6 +230,10 @@ select, input[type=number], input[type=text] { font: inherit; color: var(--text-
       <select id="selWin" title="Time window while following"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">2 min</option><option value="300">5 min</option><option value="0">All</option></select>
       <button class="btn" id="bSaveLog" disabled title="Download everything received from the device as a .txt log">Save log</button>
       <button class="btn" id="bCopyLog" disabled title="Copy the received log text (when downloads do not work, e.g. in Bluefy)">Copy log</button>
+      <span class="ymode"><span class="hint" style="margin:0">Y scale</span><span class="seg" id="yMode" role="group" aria-label="Y axis scale">
+        <button type="button" data-v="auto" title="Every chart fits the values of the shown time range (changes when you zoom)">Auto</button>
+        <button type="button" data-v="log" title="Every chart is fixed to the min – max of the whole log (does not change when you zoom)">Whole log</button>
+        <button type="button" data-v="man" title="Type min / max for each chart (empty = whole log)">Manual</button></span></span>
     </div>
     <div class="hint" id="info">No log loaded.</div>
     <div id="drop">
@@ -228,7 +248,9 @@ select, input[type=number], input[type=text] { font: inherit; color: var(--text-
     <div id="ui" style="display:none">
       <p class="hint"><b>Mouse:</b> drag on a chart = zoom in · double-click = whole log · <kbd>←</kbd><kbd>→</kbd> pan · <kbd>+</kbd><kbd>−</kbd> zoom.
         <b>Phone:</b> slide = move the cursor · double-tap, keep the finger down and slide = zoom to that area · double-tap = whole log.
-        Drag the strip below to move the window · tap a legend name to hide / show it. Red bands = FAIL / limit 2 (valve forced to 0 %).</p>
+        Drag the strip below to move the window · tap a legend name to hide / show it. Red bands = FAIL / limit 2 (valve forced to 0 %).
+        <b>Y scale:</b> Auto = fits the shown range · Whole log = fixed to the min – max of the whole log · Manual = type min / max on each chart (empty = whole log).
+        <b>My chart:</b> press <i>Choose data…</i> to put any values together in one chart.</p>
       <div class="chips" id="chips"></div>
       <div id="stats"></div>
       <div class="panel" id="nav"></div>
@@ -615,13 +637,42 @@ function panelDefs(L) {
     if (!p.lanes) p.series.forEach((se, i) => { if (!se.color) se.color = SERIES[i % 8]; });
     p.available = p.ds.x.length > 1 && p.series.length > 0;
   }
+  P.unshift(customDef(P));
   return P;
 }
 
-const DEFAULT_ON = ["rpm", "boost", "duty", "mult", "gear", "flags", "temps", "oilP", "loop", "sVar", "sTo", "sLat", "mVar", "mSteps", "mTo"];
+// ---- Y scale: "auto" = shown range, "log" = whole log, "man" = typed per chart ----
+const ls = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v === null ? d : v; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let yMode = ls("pbv_ymode", "auto"); if (!["auto", "log", "man"].includes(yMode)) yMode = "auto";
+let yManual = ls("pbv_yman", {});                 // { chartId: { lo, hi } }, null = whole log
+// ---- custom chart: any values of any chart, in one chart ----
+let customSel = ls("pbv_custom", []);              // ["chartId:key", ...]
+let customNorm = ls("pbv_customNorm", true);       // every line on its own scale (0..100 % of its min..max)
+let customOpen = false;
+const CUSTOM_COLORS = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6", "--s7", "--s8", "--s9", "--s10", "--s11", "--s12"];
+function customDef(P) {
+  const series = [];
+  customSel.forEach(id => {
+    const [pid, key] = id.split(":"), p = P.find(q => q.id === pid && !q.lanes);
+    const se = p && p.series.find(x => x.key === key);
+    if (!se) return;
+    const i = series.length;
+    series.push(Object.assign({}, se, { id, ds: p.ds, unit: p.unit, label: p.series.length > 1 ? p.title + ": " + se.label : p.title,
+      color: CUSTOM_COLORS[i % CUSTOM_COLORS.length], dash: i >= CUSTOM_COLORS.length }));
+  });
+  const units = [...new Set(series.map(x => x.unit))];
+  return { id: "custom", group: "Custom", title: "My chart", ds: series.length ? series[0].ds : P[0].ds, series, custom: true,
+           norm: customNorm && series.length > 1,
+           unit: series.length ? (customNorm && series.length > 1 ? "every line on its own scale" : units.join(" · ")) : "choose the values to show",
+           available: !!(LOG && (LOG.E.x.length > 1 || LOG.S.x.length > 1 || LOG.CS.x.length > 1 || LOG.CM.x.length > 1)) };
+}
+
+const DEFAULT_ON = ["custom", "rpm", "boost", "duty", "mult", "gear", "flags", "temps", "oilP", "loop", "sVar", "sTo", "sLat", "mVar", "mSteps", "mTo"];
 let shown = new Set(DEFAULT_ON);
 try { const v = JSON.parse(localStorage.getItem("pbv_shown") || "null"); if (Array.isArray(v)) shown = new Set(v); } catch (e) {}
 const saveShown = () => { try { localStorage.setItem("pbv_shown", JSON.stringify([...shown])); } catch (e) {} };
+if (!ls("pbv_customSeen", false)) { shown.add("custom"); saveShown(); lsSet("pbv_customSeen", true); }   // the new chart: shown once, then remembered like the others
 // chart order (the ▲ ▼ buttons): ids in screen order; charts not in the list keep their place after the listed ones
 let chartOrder = [];
 try { const v = JSON.parse(localStorage.getItem("pbv_order") || "null"); if (Array.isArray(v)) chartOrder = v; } catch (e) {}
@@ -694,10 +745,39 @@ class Chart {
     this.legs = [];
     if (!def.lanes) def.series.forEach((se, i) => {
       const lg = document.createElement("span"); lg.className = "leg";
-      lg.innerHTML = `<i style="background:var(${se.color})"></i>${se.label} <b>–</b>`;
+      lg.innerHTML = se.dash ? `<i class="dash" style="border-color:var(${se.color})"></i>${se.label} <b>–</b>` : `<i style="background:var(${se.color})"></i>${se.label} <b>–</b>`;
       if (!isNav) lg.onclick = () => { this.hidden.has(i) ? this.hidden.delete(i) : this.hidden.add(i); lg.classList.toggle("off"); this.draw(); this.drawOverlay(); };
       head.appendChild(lg); this.legs.push(lg.querySelector("b"));
     });
+    if (!isNav && def.custom) {                                     // custom chart: choose the values, own scale per line
+      const b = document.createElement("button"); b.type = "button"; b.className = "cbtn" + (customOpen ? " on" : ""); b.textContent = customOpen ? "Done" : "Choose data…";
+      b.onclick = e => { e.stopPropagation(); customOpen = !customOpen; renderCharts(); };
+      head.appendChild(b);
+      if (def.series.length > 1) {
+        const n = document.createElement("label"); n.className = "cnorm"; n.title = "On: every line uses the full height (its own min – max), so RPM and boost can be seen together. The values in the legend and tip are the real ones.";
+        n.innerHTML = `<input type="checkbox"${customNorm ? " checked" : ""}> own scale per line`;
+        n.querySelector("input").onchange = e => { customNorm = e.target.checked; lsSet("pbv_customNorm", customNorm); rebuildDefs(); };
+        head.appendChild(n);
+      }
+    }
+    if (!isNav && yMode === "man" && !def.lanes && !def.norm) {      // manual Y scale: min / max of this chart
+      const m = yManual[def.id] || {}, w = this.wholeRange();
+      const y = document.createElement("span"); y.className = "yman";
+      const f = v => v === null || v === undefined ? "" : String(v);
+      y.innerHTML = `y <input type="number" step="any" inputmode="decimal" aria-label="y min" placeholder="${+w[0].toPrecision(4)}" value="${f(m.lo)}">` +
+                    ` – <input type="number" step="any" inputmode="decimal" aria-label="y max" placeholder="${+w[1].toPrecision(4)}" value="${f(m.hi)}">` +
+                    `<button type="button" title="Use the shown range as min / max">fit</button>`;
+      const [ilo, ihi] = y.querySelectorAll("input");
+      const store = () => {
+        const lo = ilo.value === "" ? null : parseFloat(ilo.value), hi = ihi.value === "" ? null : parseFloat(ihi.value);
+        if (lo === null && hi === null) delete yManual[def.id]; else yManual[def.id] = { lo: isNaN(lo) ? null : lo, hi: isNaN(hi) ? null : hi };
+        lsSet("pbv_yman", yManual); this.draw(); this.drawOverlay();
+      };
+      ilo.oninput = ihi.oninput = store;
+      y.querySelector("button").onclick = e => { e.stopPropagation(); const r = this.dataRange(false); ilo.value = +r[0].toPrecision(4); ihi.value = +r[1].toPrecision(4); store(); };
+      for (const el of [ilo, ihi]) el.addEventListener("pointerdown", e => e.stopPropagation());
+      head.appendChild(y);
+    }
     if (!isNav) {                                                    // ▲ ▼: move this chart one place up / down
       const mv = document.createElement("span"); mv.className = "pmove";
       mv.innerHTML = `<button type="button" aria-label="Move chart up" title="Move up"${isFirst ? " disabled" : ""}>▲</button>` +
@@ -708,15 +788,23 @@ class Chart {
       head.appendChild(mv);
     }
     el.appendChild(head);
+    if (!isNav && def.custom && customOpen) el.appendChild(customPicker());
+    if (!isNav && def.custom && !def.series.length) {
+      const e0 = document.createElement("div"); e0.className = "cempty";
+      e0.innerHTML = "No values chosen yet. Press <b>Choose data…</b> and tick the values to show together in this chart.";
+      el.appendChild(e0); host.appendChild(el); this.el = el; this.empty = true; this.legs = []; return;
+    }
     const wrap = document.createElement("div"); wrap.className = "cwrap";
     this.cv = document.createElement("canvas"); this.ov = document.createElement("canvas"); this.ov.className = "ov";
     wrap.appendChild(this.cv); wrap.appendChild(this.ov); el.appendChild(wrap);
     if (!isNav) { this.box = document.createElement("div"); this.box.className = "ptip"; wrap.appendChild(this.box); }
     host.appendChild(el); this.el = el;
     this.h = isNav ? 54 : def.lanes ? Math.max(60, def.series.length * 17 + PAD_T + PAD_B) : (def.id === "gear" ? 96 : 140);
+    if (def.custom && !isNav) this.h = 200;
     this.bindEvents();
   }
   layout() {
+    if (this.empty) return;
     const w = this.cv.parentElement.clientWidth, dpr = window.devicePixelRatio || 1;
     for (const c of [this.cv, this.ov]) { c.width = Math.round(w * dpr); c.height = Math.round(this.h * dpr); c.style.height = this.h + "px"; }
     this.w = w; this.dpr = dpr; this.pw = w - PAD_L - PAD_R; this.ph = this.h - PAD_T - PAD_B;
@@ -724,23 +812,60 @@ class Chart {
   get range() { return this.isNav ? { x0: LOG.xmin, x1: LOG.xmax } : view; }
   xPx(x) { const r = this.range; return PAD_L + (x - r.x0) / (r.x1 - r.x0) * this.pw; }
   pxX(px) { const r = this.range; return r.x0 + (px - PAD_L) / this.pw * (r.x1 - r.x0); }
-  yRange() {
-    const d = this.def;
-    if (d.yMin !== undefined && d.yMax !== undefined) return [d.yMin, d.yMax];
-    const xs = d.ds.x, r = this.range, i0 = Math.max(0, lowerBound(xs, r.x0) - 1), i1 = Math.min(xs.length, lowerBound(xs, r.x1) + 1);
-    let lo = Infinity, hi = -Infinity;
-    d.series.forEach((se, k) => {
-      if (this.hidden.has(k)) return;
-      const a = d.ds.c[se.key];
+  dsOf(se) { return se.ds || this.def.ds; }
+  // min / max of the series (all = whole log, else the shown range), with the zero line and a little room
+  seriesMinMax(list, all) {
+    const r = this.range; let lo = Infinity, hi = -Infinity;
+    for (const se of list) {
+      const ds = this.dsOf(se), xs = ds.x, a = ds.c[se.key]; if (!a) continue;
+      const i0 = all ? 0 : Math.max(0, lowerBound(xs, r.x0) - 1), i1 = all ? xs.length : Math.min(xs.length, lowerBound(xs, r.x1) + 1);
       for (let i = i0; i < i1; i++) { const v = a[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
-    });
+    }
+    return [lo, hi];
+  }
+  padRange(lo, hi, zero) {
     if (!isFinite(lo)) { lo = 0; hi = 1; }
-    if (d.zero && lo > 0) lo = 0;
+    if (zero && lo > 0) lo = 0;
     if (lo >= 0 && lo < (hi - lo) * 0.6) lo = 0;        // counts / duty: show the zero line
     if (hi === lo) { hi += 1; lo -= lo > 0 ? 1 : 0; }
     const pad = (hi - lo) * 0.06; return [lo === 0 ? 0 : lo - pad, hi + pad];
   }
+  visibleSeries() { return this.def.series.filter((se, k) => !this.hidden.has(k)); }
+  dataRange(all) { const [lo, hi] = this.seriesMinMax(this.visibleSeries(), all); return this.padRange(lo, hi, this.def.zero); }
+  wholeRange() {                                         // cached: only recomputed when the log grows or a line is hidden
+    const d = this.def;
+    if (d.yMin !== undefined && d.yMax !== undefined) return [d.yMin, d.yMax];
+    const sig = this.visibleSeries().map(se => se.key + this.dsOf(se).x.length).join();
+    if (!this._whole || this._whole.sig !== sig) this._whole = { sig, r: this.dataRange(true) };
+    return this._whole.r;
+  }
+  yRange() {
+    const d = this.def;
+    if (d.norm) return [-3, 103];                          // own scale per line: 0..100 % of each line
+    if (yMode === "man" && !this.isNav) {
+      const m = yManual[d.id], w = this.wholeRange();
+      if (m) { const lo = m.lo ?? w[0], hi = m.hi ?? w[1]; if (hi > lo) return [lo, hi]; }
+      return w;
+    }
+    if (d.yMin !== undefined && d.yMax !== undefined) return [d.yMin, d.yMax];
+    if (yMode === "log" || this.isNav) return this.wholeRange();
+    return this.dataRange(false);
+  }
+  // own scale per line: the range of each line (whole log in "Whole log" / "Manual", shown range in "Auto")
+  normRanges() {
+    this.nr = new Map();
+    if (!this.def.norm) return;
+    for (const se of this.def.series) {
+      const [lo, hi] = this.seriesMinMax([se], yMode !== "auto");
+      this.nr.set(se.key + "|" + se.id, isFinite(lo) ? (hi > lo ? [lo, hi] : [lo - 1, hi + 1]) : [0, 1]);
+    }
+  }
+  vY(se, v) {                                             // y pixel of a value of this series
+    if (!this.def.norm) return this.yPx(v);
+    const [a, b] = this.nr.get(se.key + "|" + se.id) || [0, 1]; return this.yPx((v - a) / (b - a) * 100);
+  }
   draw() {
+    if (this.empty) return;
     const g = this.cv.getContext("2d"), d = this.def, dpr = this.dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, this.w, this.h);
     const r = this.range, grid = cv("--grid"), muted = cv("--text-muted");
@@ -766,13 +891,15 @@ class Chart {
     if (d.lanes) return this.drawLanes(g);
     // y grid + labels
     const [y0, y1] = this.yR = this.yRange();
-    const intOnly = d.series.every(se => se.dec === 0);
-    const yt = niceTicks(y0, y1, this.isNav ? 1 : d.yMax !== undefined ? d.yMax - d.yMin : Math.max(2, Math.floor(this.ph / 34)), intOnly ? 1 : 0);
+    this.normRanges();
+    const intOnly = d.norm || d.series.every(se => se.dec === 0);
+    const yt = d.norm ? { ticks: [0, 25, 50, 75, 100], step: 25 }
+             : niceTicks(y0, y1, this.isNav ? 1 : d.yMax !== undefined && yMode !== "man" ? d.yMax - d.yMin : Math.max(2, Math.floor(this.ph / 34)), intOnly ? 1 : 0);
     g.textAlign = "right";
     for (const v of yt.ticks) {
       const py = Math.round(this.yPx(v)) + 0.5;
       g.strokeStyle = grid; g.beginPath(); g.moveTo(PAD_L, py); g.lineTo(PAD_L + this.pw, py); g.stroke();
-      if (!this.isNav) { g.fillStyle = muted; g.fillText(fmtTick(v, yt.step), PAD_L - 6, py); }
+      if (!this.isNav) { g.fillStyle = muted; g.fillText(d.norm ? (v === 0 ? "min" : v === 100 ? "max" : "") : fmtTick(v, yt.step), PAD_L - 6, py); }
     }
     // series
     g.save(); g.beginPath(); g.rect(PAD_L, PAD_T, this.pw, this.ph); g.clip();
@@ -781,14 +908,16 @@ class Chart {
   }
   yPx(v) { const [a, b] = this.yR; return PAD_T + (1 - (v - a) / (b - a)) * this.ph; }
   drawSeries(g, se) {
-    const xs = this.def.ds.x, ys = this.def.ds.c[se.key], r = this.range;
+    const ds = this.dsOf(se), xs = ds.x, ys = ds.c[se.key], r = this.range, Y = v => this.vY(se, v);
+    if (!ys) return;
     const i0 = Math.max(0, lowerBound(xs, r.x0) - 1), i1 = Math.min(xs.length - 1, lowerBound(xs, r.x1));
     g.strokeStyle = cv(se.color); g.lineWidth = this.isNav ? 1.25 : 2; g.lineJoin = "round"; g.lineCap = "round";
+    g.setLineDash(se.dash ? [7, 4] : []);
     g.beginPath();
     const n = i1 - i0 + 1;
     if (n > this.pw * 2 && !se.step) {                    // many points: min / max per pixel column
       let col = -1, mn = 0, mx = 0, started = false;
-      const flush = () => { if (col < 0) return; const px = PAD_L + col + 0.5; if (!started) { g.moveTo(px, this.yPx(mx)); started = true; } else g.lineTo(px, this.yPx(mx)); g.lineTo(px, this.yPx(mn)); };
+      const flush = () => { if (col < 0) return; const px = PAD_L + col + 0.5; if (!started) { g.moveTo(px, Y(mx)); started = true; } else g.lineTo(px, Y(mx)); g.lineTo(px, Y(mn)); };
       for (let i = i0; i <= i1; i++) {
         const v = ys[i]; if (isNaN(v)) continue;
         const c = Math.floor(this.xPx(xs[i]) - PAD_L);
@@ -797,20 +926,24 @@ class Chart {
       flush();
     } else {
       let pen = false, lastY = 0;
-      const gap = this.gapLimit();
+      const gap = this.gapLimit(ds);
       for (let i = i0; i <= i1; i++) {
         const v = ys[i];
         if (isNaN(v) || (i > i0 && xs[i] - xs[i - 1] > gap)) { pen = false; if (isNaN(v)) continue; }
-        const px = this.xPx(xs[i]), py = this.yPx(v);
+        const px = this.xPx(xs[i]), py = Y(v);
         if (!pen) { g.moveTo(px, py); pen = true; }
         else if (se.step) { g.lineTo(px, lastY); g.lineTo(px, py); }
         else g.lineTo(px, py);
         lastY = py;
       }
     }
-    g.stroke();
+    g.stroke(); g.setLineDash([]);
   }
-  gapLimit() { const xs = this.def.ds.x; if (this._gap === undefined) { const n = Math.min(xs.length - 1, 200); let s = 0; for (let i = 1; i <= n; i++) s += xs[i] - xs[i - 1]; this._gap = Math.max(3, (n > 0 ? s / n : 1) * 8); } return this._gap; }
+  gapLimit(ds) {
+    ds = ds || this.def.ds; this._gaps = this._gaps || new Map();
+    if (!this._gaps.has(ds)) { const xs = ds.x, n = Math.min(xs.length - 1, 200); let s = 0; for (let i = 1; i <= n; i++) s += xs[i] - xs[i - 1]; this._gaps.set(ds, Math.max(3, (n > 0 ? s / n : 1) * 8)); }
+    return this._gaps.get(ds);
+  }
   drawLanes(g) {
     const d = this.def, xs = d.ds.x, r = this.range, lh = 17;
     const i0 = Math.max(0, lowerBound(xs, r.x0) - 1), i1 = Math.min(xs.length - 1, lowerBound(xs, r.x1));
@@ -839,6 +972,7 @@ class Chart {
     });
   }
   drawOverlay(selA, selB) {
+    if (this.empty) return;
     const g = this.ov.getContext("2d"), dpr = this.dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, this.w, this.h);
     if (this.isNav) {                                       // the window being viewed
@@ -853,14 +987,12 @@ class Chart {
     this.placeBox(selA !== undefined);
     const px = Math.round(this.xPx(cursorX)) + 0.5;
     g.strokeStyle = cv("--text-muted"); g.lineWidth = 1; g.beginPath(); g.moveTo(px, PAD_T); g.lineTo(px, PAD_T + this.ph); g.stroke();
-    const i = nearest(d.ds.x, cursorX);
-    const far = i < 0 || Math.abs(d.ds.x[i] - cursorX) > this.gapLimit();
     if (d.lanes) return;
     d.series.forEach((se, k) => {
-      const v = far ? NaN : d.ds.c[se.key][i];
+      const [v, xi] = this.valueAt(se);
       this.legs[k].textContent = fmtVal(v, se.dec);
       if (isNaN(v) || this.hidden.has(k)) return;
-      const x = this.xPx(d.ds.x[i]), y = this.yPx(v);
+      const x = this.xPx(xi), y = this.vY(se, v);
       g.fillStyle = cv("--surface-1"); g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill();
       g.fillStyle = cv(se.color); g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill();
     });
@@ -873,17 +1005,26 @@ class Chart {
     const px = this.xPx(cursorX), w = b.offsetWidth;
     b.style.left = (px + 12 + w > PAD_L + this.pw ? Math.max(PAD_L, px - 12 - w) : px + 12) + "px";
   }
+  valueAt(se) {                                           // [value, its time] of a series at the cursor (NaN when far)
+    const ds = this.dsOf(se), i = nearest(ds.x, cursorX);
+    if (i < 0 || Math.abs(ds.x[i] - cursorX) > this.gapLimit(ds) || !ds.c[se.key]) return [NaN, cursorX];
+    return [ds.c[se.key][i], ds.x[i]];
+  }
   tipHtml(compact) {
-    const d = this.def, i = nearest(d.ds.x, cursorX);
-    if (i < 0 || Math.abs(d.ds.x[i] - cursorX) > this.gapLimit()) return null;
-    let h = `<div class="tt">${fmtTime(d.ds.x[i], true)}${compact ? "" : " · " + d.title}</div>`;
+    const d = this.def;
+    if (!d.series.length) return null;
+    const vals = d.series.map(se => this.valueAt(se));
+    if (vals.every(([v]) => isNaN(v)) && !d.lanes) return null;
+    const i = nearest(d.ds.x, cursorX);
+    if (d.lanes && (i < 0 || Math.abs(d.ds.x[i] - cursorX) > this.gapLimit())) return null;
+    let h = `<div class="tt">${fmtTime(d.lanes ? d.ds.x[i] : (vals.find(([v]) => !isNaN(v)) || [0, cursorX])[1], true)}${compact ? "" : " · " + d.title}</div>`;
     let rows = 0;
     d.series.forEach((se, k) => {
-      const v = d.ds.c[se.key][i];
+      const v = vals[k][0];
       if (compact && d.lanes && !(v > 0)) return;          // flags: only the ones that are on
       if (compact && this.hidden.has(k)) return;
       rows++;
-      const val = d.lanes ? (v > 0 ? (se.levels ? (v >= 2 ? "LIMIT" : "warning") : "on") : (isNaN(v) ? "off (disabled)" : "–")) : fmtVal(v, se.dec);
+      const val = d.lanes ? (v > 0 ? (se.levels ? (v >= 2 ? "LIMIT" : "warning") : "on") : (isNaN(v) ? "off (disabled)" : "–")) : fmtVal(v, se.dec) + (d.custom && se.unit && !/ |^\d/.test(se.unit) ? " " + se.unit : "");
       const col = d.lanes ? (se.levels ? (v >= 2 ? "--critical" : "--warning") : se.color) : se.color;
       h += `<div class="tr"><span><i style="background:var(${col})"></i>${se.label}</span><b>${val}</b></div>`;
     });
@@ -891,6 +1032,7 @@ class Chart {
     return h;
   }
   bindEvents() {
+    if (this.empty) return;
     const ov = this.ov;
     let drag = null, lastPtr = "mouse";
     const pos = e => { const b = ov.getBoundingClientRect(); return e.clientX - b.left; };
@@ -966,6 +1108,54 @@ class Chart {
     }, { passive: false });
   }
 }
+
+// the "Choose data…" list of the custom chart: every value of every chart in this log
+function customPicker() {
+  const box = document.createElement("div"); box.className = "picker";
+  const groups = new Map();
+  for (const d of defs) {
+    if (d.custom || d.lanes || !d.available) continue;
+    for (const se of d.series) {
+      const g = groups.get(d.group) || groups.set(d.group, []).get(d.group);
+      g.push({ id: d.id + ":" + se.key, label: d.series.length > 1 ? d.title + ": " + se.label : d.title, unit: d.unit });
+    }
+  }
+  let h = "";
+  for (const [gname, items] of groups) {
+    h += `<div><div class="pg">${gname}</div>` + items.map(it => {
+      const k = customSel.indexOf(it.id), on = k >= 0, col = on ? CUSTOM_COLORS[k % CUSTOM_COLORS.length] : null;
+      return `<label class="${on ? "on" : ""}" title="${it.unit}"><input type="checkbox" data-id="${it.id}"${on ? " checked" : ""}>` +
+             (on ? `<i style="background:var(${col})"></i>` : "") + `${it.label}</label>`;
+    }).join("") + `</div>`;
+  }
+  box.innerHTML = h || `<span class="hint">No values in this log.</span>`;
+  box.querySelectorAll("input").forEach(inp => inp.onchange = () => {
+    const id = inp.dataset.id;
+    customSel = inp.checked ? customSel.concat(id) : customSel.filter(x => x !== id);
+    lsSet("pbv_custom", customSel);
+    rebuildDefs();
+  });
+  if (customSel.length) {
+    const clr = document.createElement("div"); clr.style.gridColumn = "1 / -1";
+    clr.innerHTML = `<button type="button" class="cbtn">Clear all</button>`;
+    clr.querySelector("button").onclick = () => { customSel = []; lsSet("pbv_custom", customSel); rebuildDefs(); };
+    box.appendChild(clr);
+  }
+  return box;
+}
+function rebuildDefs() {                                // the chart list changed (custom chart): keep the scroll position of the custom chart
+  const c0 = charts.find(c => c.def.custom), top0 = c0 ? c0.el.getBoundingClientRect().top : 0;
+  defs = panelDefs(LOG); lastDefsSig = defsSig(); renderCharts();
+  const c1 = charts.find(c => c.def.custom);
+  if (c0 && c1) window.scrollBy(0, c1.el.getBoundingClientRect().top - top0);
+}
+function setYMode(m) {
+  yMode = m; lsSet("pbv_ymode", m);
+  document.querySelectorAll("#yMode button").forEach(b => b.classList.toggle("on", b.dataset.v === m));
+  if (LOG) renderCharts();
+}
+document.querySelectorAll("#yMode button").forEach(b => b.onclick = () => setYMode(b.dataset.v));
+document.querySelectorAll("#yMode button").forEach(b => b.classList.toggle("on", b.dataset.v === yMode));
 
 function showTip(chart, e) {
   const h = chart.tipHtml(), tip = $("tip");
@@ -1065,7 +1255,7 @@ function updateInfo() {
 function buildStats() {
   let h = "<table><tr><th>Chart</th><th>Value</th><th>Min</th><th>Avg</th><th>Max</th><th>Samples</th></tr>";
   for (const d of defs) {
-    if (!d.available || d.lanes) continue;
+    if (!d.available || d.lanes || d.custom) continue;
     const xs = d.ds.x, i0 = lowerBound(xs, view.x0), i1 = lowerBound(xs, view.x1 + 1e-9);
     d.series.forEach((se, k) => {
       const a = d.ds.c[se.key]; let mn = Infinity, mx = -Infinity, s = 0, n = 0;
@@ -1250,7 +1440,7 @@ function liveLine(L) {
   }
 }
 function grow(x) { if (x > liveLog.xmax) liveLog.xmax = x; liveDirty = true; }
-function defsSig() { return panelDefs(LOG).map(d => d.available ? d.id + ":" + d.series.map(x => x.key).join(",") : "").join("|"); }
+function defsSig() { return panelDefs(LOG).map(d => d.available ? d.id + ":" + d.series.map(x => x.id || x.key).join(",") : "").join("|"); }
 
 // dashboard + console: drawn on the next screen frame after a line arrives (every line shows at once)
 let uiFrame = 0;
