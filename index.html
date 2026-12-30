@@ -14,7 +14,7 @@
   --s9: #00a3b8; --s10: #8c6d3f; --s11: #b83fb0; --s12: #5c7d00;
   --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
   --band: rgba(208, 59, 59, 0.09); --sel: rgba(42, 120, 214, 0.14);
-} 
+}
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
     color-scheme: dark;
@@ -343,6 +343,8 @@ function parseE(L) {
       if (k === "loop") { const m = /^([\d.]+)\/([\d.]+)ms/.exec(v); if (m) { d.loopAvg = +m[1]; d.loopMax = +m[2]; } continue; }
       d[k] = num(v);
     } else if (tk === "PID") d.pidOn = 1;
+    else if (tk === "HOLD") d.hold = 1;
+    else if (tk === "ENGOFF") d.engOff = 1;
     else if (tk === "WARN") d.warn = 1;
     else if (tk === "FAIL") d.fail = 1;
     else if (/^ALERT\d/.test(tk)) d.alert = +tk.slice(5);
@@ -368,7 +370,7 @@ function parsePlotter(L) {
 }
 
 function newC(L) {
-  const c = { mode: /MULTI PID/.test(L) ? "multi" : /SINGLE PID/.test(L) ? "single" : /SILENCE/.test(L) ? "silence" : /PAUSED/.test(L) ? "paused" : "?",
+  const c = { mode: /MULTI PID/.test(L) ? "multi" : /SINGLE PID/.test(L) ? "single" : /SNIFFER/.test(L) ? "sniffer" : /SILENCE/.test(L) ? "silence" : /PAUSED/.test(L) ? "paused" : "?",
               head: kvs(L), pid: {}, steps: {}, to: {}, mvar: {} };
   const m = /txFail\/s:\d+\((\d+)\)/.exec(L); if (m) c.head.txFailTot = +m[1];
   const b = /CAN (\d+)k/.exec(L); if (b) c.baud = +b[1];
@@ -596,7 +598,7 @@ function panelDefs(L) {
            series: [s("base", "Base (map)", 1), s("mapDuty", "Map duty ×rpm ×gear", 1), s("pidTrim", "PID trim", 1), s("macDuty", "MAC duty (out)", 1)] });
   P.push({ id: "mult", group: "Boost ctrl", title: "Correction multipliers", unit: "%", ds: E, series: [s("xRpm", "RPM mult", 0), s("xGear", "Gear mult", 0)] });
   P.push({ id: "hz", group: "Boost ctrl", title: "Valve PWM frequency", unit: "Hz", ds: E, series: [s("hz", "Valve Hz", 2)] });
-  const lanes = [s("pidOn", "PID active", 0, { color: "--s1" }), s("warn", "Boost WARN", 0, { color: "--warning" }), s("fail", "Boost FAIL", 0, { color: "--critical" }),
+  const lanes = [s("pidOn", "PID active", 0, { color: "--s1" }), s("hold", "Start hold", 0, { color: "--s1" }), s("engOff", "Engine off → valve 0", 0, { color: "--warning" }), s("warn", "Boost WARN", 0, { color: "--warning" }), s("fail", "Boost FAIL", 0, { color: "--critical" }),
                  s("alert", "Alert popup", 0, { levels: true }), s("limit2", "Limit 2", 0, { color: "--critical" }), s("rec", "Logger REC", 0, { color: "--s6" })];
   for (let p = 0; p < 9; p++) if (L.wlSeen[p]) lanes.push(s("wl" + p, "W&L " + WL_NAMES[p], 0, { levels: true }));
   P.push({ id: "flags", group: "Boost ctrl", title: "Warning / limit flags", unit: "amber = warning, red = limit", ds: E, series: lanes, lanes: true });
@@ -1695,7 +1697,7 @@ function renderLive() {
   const fl = (on, txt, kind) => `<span class="flag ${on ? "on " + kind : ""}">${txt}</span>`;
   const mapName = d.map !== undefined ? (SET.maps[d.map] || MAPS[d.map]) : "–";
   $("liveTop").innerHTML = `<span class="mapchip">${esc(mapName)}</span>` +
-    fl(d.pidOn, "PID", "info") + fl(d.warn, "WARN", "warn") + fl(d.fail, "FAIL", "crit") +
+    fl(d.pidOn, "PID", "info") + (d.hold ? fl(1, "HOLD", "info") : "") + (d.engOff ? fl(1, "ENGINE OFF → valve 0", "warn") : "") + fl(d.warn, "WARN", "warn") + fl(d.fail, "FAIL", "crit") +
     fl(d.alert, d.alert ? "ALERT " + d.alert : "ALERT", d.alert >= 2 ? "crit" : "warn") + fl(d.limit2, "LIMIT 2 → valve 0", "crit") + fl(d.rec, "REC", "info") + (d.sim ? fl(1, "SIMULATOR", "warn") : "") +
     (d.peak > 0 ? `<span class="flag on warn">peak ${d.peak.toFixed(2)} bar</span>` : "") +
     (stale ? `<span class="flag on warn">no data for ${Math.round((Date.now() - lastEAt) / 1000)} s</span>` : "");
@@ -1803,7 +1805,8 @@ function renderSettings() {
        fSeg("b.map", "Active map", SET.maps.map((n, i) => [i, n])) +
        fNum("b.freq", "Valve frequency", "Hz", "10 … 100 Hz, default 35") +
        fNum("b.maxc", "Max PID correction", "%", "duty % the PID may take away") +
-       fNum("b.brake", "Spool brake", "%/(bar/s)", "fast spool near the target: duty % taken away per bar/s of rise. 0 = off, default 10") + `</div>`;
+       fNum("b.brake", "Spool brake", "%/(bar/s)", "fast spool near the target: duty % taken away per bar/s of rise. 0 = off, default 10") +
+       fSeg("b.eng", "Valve only when engine runs", [[0, "Off"], [1, "On"]]) + `</div>`;
   h += `<div class="card" id="mapCard"><h3>Map settings</h3><div class="row maptabs"><span class="lbl">Map</span><span class="seg" id="mapTabs">` +
        maps.map(([v, n]) => `<button type="button" data-m="${v}">${n}</button>`).join("") + `</span></div><div id="mapRows"></div>` +
        `<p class="hint">start ≤ target ≤ warn ≤ fail: when one value passes another, the device moves the other one along (like on the screen).</p></div>`;
@@ -1827,9 +1830,9 @@ function renderSettings() {
        `<label class="row"><span class="lbl">Baud rate<small>set by the car maker; the controller restarts</small></span><span class="ctl"><select data-key="c.baud">` +
        [125, 250, 500, 1000].map(b => `<option value="${b}">${b === 1000 ? "1 Mbps" : b + " kbps"}</option>`).join("") + `</select></span></label>` +
        fSeg("c.multi", "Request", [[1, "Multi PID"], [0, "Single PID"]]) +
-       fSeg("c.silence", "CAN bus", [[0, "Normal"], [1, "Silent"]]) +
+       fSeg("c.silence", "CAN bus", [[0, "Normal"], [1, "Silent"], [2, "Sniffer"]]) +
        fSeg("c.extspd", "Speed from", [[0, "Car (OBD)"], [1, "Wheel sensor"]]) +
-       `<p class="hint">Silent = nothing is sent on the CAN bus (for a scan tool). No live engine data while silent.</p></div>`;
+       `<p class="hint">Silent = nothing is sent on the CAN bus (for a scan tool). Sniffer = nothing is sent, every CAN message is printed on the USB Serial. No live engine data while silent / sniffing.</p></div>`;
   h += `<div class="card" id="obdCard"></div>`;
   h += `</div>`;
   $("setBody").innerHTML = h;
