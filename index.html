@@ -51,6 +51,8 @@ main { padding: 12px 16px 40px; max-width: 1600px; margin: 0 auto; }
   font-size: 12px; color: var(--text-secondary); user-select: none; }
 .chip.on { color: var(--text-primary); border-color: var(--text-muted); background: var(--surface-0); font-weight: 550; }
 .chip.na { opacity: .35; cursor: default; }
+.chip.add { border-style: dashed; color: var(--accent); border-color: var(--accent); }
+.cbtn.ghost { border-color: var(--border); color: var(--text-secondary); }
 .panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; padding: 6px 8px 2px; }
 .phead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 0 4px 2px 6px; }
 .ptitle { font-weight: 600; font-size: 12.5px; min-width: 150px; }
@@ -250,7 +252,7 @@ select, input[type=number], input[type=text] { font: inherit; color: var(--text-
         <b>Phone:</b> slide = move the cursor · double-tap, keep the finger down and slide = zoom to that area · double-tap = whole log.
         Drag the strip below to move the window · tap a legend name to hide / show it. Red bands = FAIL / limit 2 (valve forced to 0 %).
         <b>Y scale:</b> Auto = fits the shown range · Whole log = fixed to the min – max of the whole log · Manual = type min / max on each chart (empty = whole log).
-        <b>My chart:</b> press <i>Choose data…</i> to put any values together in one chart.</p>
+        <b>My chart:</b> press <i>Choose data…</i> to put any values together in one chart · <i>+ Add chart</i> makes up to 5 of them.</p>
       <div class="chips" id="chips"></div>
       <div id="stats"></div>
       <div class="panel" id="nav"></div>
@@ -637,7 +639,7 @@ function panelDefs(L) {
     if (!p.lanes) p.series.forEach((se, i) => { if (!se.color) se.color = SERIES[i % 8]; });
     p.available = p.ds.x.length > 1 && p.series.length > 0;
   }
-  P.unshift(customDef(P));
+  P.unshift(...customCharts.map(cc => customDef(P, cc)));
   return P;
 }
 
@@ -647,13 +649,21 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 let yMode = ls("pbv_ymode", "auto"); if (!["auto", "log", "man"].includes(yMode)) yMode = "auto";
 let yManual = ls("pbv_yman", {});                 // { chartId: { lo, hi } }, null = whole log
 // ---- custom chart: any values of any chart, in one chart ----
-let customSel = ls("pbv_custom", []);              // ["chartId:key", ...]
-let customNorm = ls("pbv_customNorm", true);       // every line on its own scale (0..100 % of its min..max)
-let customOpen = false;
+// up to CUSTOM_MAX charts, each { id, sel: ["chartId:key", ...], norm }. The first keeps the id "custom" (saved order / scale stay).
+const CUSTOM_MAX = 5, CUSTOM_IDS = ["custom", "custom2", "custom3", "custom4", "custom5"];
+let customCharts = ls("pbv_customs", null);
+if (!Array.isArray(customCharts) || !customCharts.length)               // first time: take over the single "My chart" of the version before
+  customCharts = [{ id: "custom", sel: ls("pbv_custom", []), norm: ls("pbv_customNorm", true) }];
+customCharts = customCharts.filter(cc => cc && CUSTOM_IDS.includes(cc.id) && Array.isArray(cc.sel)).slice(0, CUSTOM_MAX);
+if (!customCharts.length) customCharts = [{ id: "custom", sel: [], norm: true }];
+const saveCustoms = () => lsSet("pbv_customs", customCharts);
+const customOf = id => customCharts.find(cc => cc.id === id);
+const customTitle = cc => cc.name || (customCharts.length === 1 && cc.id === "custom" ? "My chart" : "My chart " + (customCharts.indexOf(cc) + 1));
+let customOpen = null;                             // id of the chart whose "Choose data…" list is open
 const CUSTOM_COLORS = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6", "--s7", "--s8", "--s9", "--s10", "--s11", "--s12"];
-function customDef(P) {
-  const series = [];
-  customSel.forEach(id => {
+function customDef(P, cc) {
+  const series = [], customNorm = cc.norm;
+  cc.sel.forEach(id => {
     const [pid, key] = id.split(":"), p = P.find(q => q.id === pid && !q.lanes);
     const se = p && p.series.find(x => x.key === key);
     if (!se) return;
@@ -662,7 +672,7 @@ function customDef(P) {
       color: CUSTOM_COLORS[i % CUSTOM_COLORS.length], dash: i >= CUSTOM_COLORS.length }));
   });
   const units = [...new Set(series.map(x => x.unit))];
-  return { id: "custom", group: "Custom", title: "My chart", ds: series.length ? series[0].ds : P[0].ds, series, custom: true,
+  return { id: cc.id, group: "Custom", title: customTitle(cc), ds: series.length ? series[0].ds : P[0].ds, series, custom: true, cc,
            norm: customNorm && series.length > 1,
            unit: series.length ? (customNorm && series.length > 1 ? "every line on its own scale" : units.join(" · ")) : "choose the values to show",
            available: !!(LOG && (LOG.E.x.length > 1 || LOG.S.x.length > 1 || LOG.CS.x.length > 1 || LOG.CM.x.length > 1)) };
@@ -672,7 +682,28 @@ const DEFAULT_ON = ["custom", "rpm", "boost", "duty", "mult", "gear", "flags", "
 let shown = new Set(DEFAULT_ON);
 try { const v = JSON.parse(localStorage.getItem("pbv_shown") || "null"); if (Array.isArray(v)) shown = new Set(v); } catch (e) {}
 const saveShown = () => { try { localStorage.setItem("pbv_shown", JSON.stringify([...shown])); } catch (e) {} };
-if (!ls("pbv_customSeen", false)) { shown.add("custom"); saveShown(); lsSet("pbv_customSeen", true); }   // the new chart: shown once, then remembered like the others
+if (!ls("pbv_customSeen", false)) { shown.add("custom"); saveShown(); lsSet("pbv_customSeen", true); }
+function addCustomChart() {
+  if (customCharts.length >= CUSTOM_MAX) return;
+  const id = CUSTOM_IDS.find(x => !customOf(x));
+  customCharts.push({ id, sel: [], norm: true }); saveCustoms();
+  shown.add(id); saveShown();
+  // place it right after the last custom chart
+  const ord = chartOrder.filter(x => x !== id), lastC = Math.max(...customCharts.map(cc => ord.indexOf(cc.id)));
+  ord.splice(lastC + 1, 0, id); chartOrder = ord; saveOrder();
+  customOpen = id;
+  if (LOG) { build(); const c = charts.find(x => x.def.id === id); if (c) c.el.scrollIntoView({ block: "center" }); }
+}
+function removeCustomChart(id) {
+  const cc = customOf(id); if (!cc) return;
+  if (cc.sel.length && !confirmRemove(cc)) return;
+  customCharts = customCharts.filter(x => x !== cc);
+  if (!customCharts.length) customCharts = [{ id: "custom", sel: [], norm: true }];
+  saveCustoms(); shown.delete(id); saveShown(); delete yManual[id]; lsSet("pbv_yman", yManual);
+  if (customOpen === id) customOpen = null;
+  if (LOG) build();
+}
+function confirmRemove(cc) { return window.confirm(`Remove "${customTitle(cc)}" and its ${cc.sel.length} chosen value${cc.sel.length > 1 ? "s" : ""}?`); }   // the new chart: shown once, then remembered like the others
 // chart order (the ▲ ▼ buttons): ids in screen order; charts not in the list keep their place after the listed ones
 let chartOrder = [];
 try { const v = JSON.parse(localStorage.getItem("pbv_order") || "null"); if (Array.isArray(v)) chartOrder = v; } catch (e) {}
@@ -750,13 +781,23 @@ class Chart {
       head.appendChild(lg); this.legs.push(lg.querySelector("b"));
     });
     if (!isNav && def.custom) {                                     // custom chart: choose the values, own scale per line
-      const b = document.createElement("button"); b.type = "button"; b.className = "cbtn" + (customOpen ? " on" : ""); b.textContent = customOpen ? "Done" : "Choose data…";
-      b.onclick = e => { e.stopPropagation(); customOpen = !customOpen; renderCharts(); };
+      const cc = def.cc, open = customOpen === def.id;
+      const b = document.createElement("button"); b.type = "button"; b.className = "cbtn" + (open ? " on" : ""); b.textContent = open ? "Done" : "Choose data…";
+      b.onclick = e => { e.stopPropagation(); customOpen = open ? null : def.id; renderCharts(); };
       head.appendChild(b);
+      const rn = document.createElement("button"); rn.type = "button"; rn.className = "cbtn ghost"; rn.textContent = "Rename"; rn.title = "Give this chart its own name";
+      rn.onclick = e => { e.stopPropagation(); const v = window.prompt("Chart name (empty = default)", cc.name || ""); if (v === null) return; cc.name = v.trim().slice(0, 40) || undefined; saveCustoms(); build(); };
+      head.appendChild(rn);
+      if (customCharts.length > 1 || cc.sel.length) {
+        const rm = document.createElement("button"); rm.type = "button"; rm.className = "cbtn ghost"; rm.textContent = customCharts.length > 1 ? "Remove" : "Clear";
+        rm.title = customCharts.length > 1 ? "Remove this custom chart" : "Remove all values from this chart";
+        rm.onclick = e => { e.stopPropagation(); removeCustomChart(def.id); };
+        head.appendChild(rm);
+      }
       if (def.series.length > 1) {
         const n = document.createElement("label"); n.className = "cnorm"; n.title = "On: every line uses the full height (its own min – max), so RPM and boost can be seen together. The values in the legend and tip are the real ones.";
-        n.innerHTML = `<input type="checkbox"${customNorm ? " checked" : ""}> own scale per line`;
-        n.querySelector("input").onchange = e => { customNorm = e.target.checked; lsSet("pbv_customNorm", customNorm); rebuildDefs(); };
+        n.innerHTML = `<input type="checkbox"${cc.norm ? " checked" : ""}> own scale per line`;
+        n.querySelector("input").onchange = e => { cc.norm = e.target.checked; saveCustoms(); rebuildDefs(def.id); };
         head.appendChild(n);
       }
     }
@@ -788,7 +829,7 @@ class Chart {
       head.appendChild(mv);
     }
     el.appendChild(head);
-    if (!isNav && def.custom && customOpen) el.appendChild(customPicker());
+    if (!isNav && def.custom && customOpen === def.id) el.appendChild(customPicker(def.cc));
     if (!isNav && def.custom && !def.series.length) {
       const e0 = document.createElement("div"); e0.className = "cempty";
       e0.innerHTML = "No values chosen yet. Press <b>Choose data…</b> and tick the values to show together in this chart.";
@@ -1110,7 +1151,7 @@ class Chart {
 }
 
 // the "Choose data…" list of the custom chart: every value of every chart in this log
-function customPicker() {
+function customPicker(cc) {
   const box = document.createElement("div"); box.className = "picker";
   const groups = new Map();
   for (const d of defs) {
@@ -1123,7 +1164,7 @@ function customPicker() {
   let h = "";
   for (const [gname, items] of groups) {
     h += `<div><div class="pg">${gname}</div>` + items.map(it => {
-      const k = customSel.indexOf(it.id), on = k >= 0, col = on ? CUSTOM_COLORS[k % CUSTOM_COLORS.length] : null;
+      const k = cc.sel.indexOf(it.id), on = k >= 0, col = on ? CUSTOM_COLORS[k % CUSTOM_COLORS.length] : null;
       return `<label class="${on ? "on" : ""}" title="${it.unit}"><input type="checkbox" data-id="${it.id}"${on ? " checked" : ""}>` +
              (on ? `<i style="background:var(${col})"></i>` : "") + `${it.label}</label>`;
     }).join("") + `</div>`;
@@ -1131,22 +1172,22 @@ function customPicker() {
   box.innerHTML = h || `<span class="hint">No values in this log.</span>`;
   box.querySelectorAll("input").forEach(inp => inp.onchange = () => {
     const id = inp.dataset.id;
-    customSel = inp.checked ? customSel.concat(id) : customSel.filter(x => x !== id);
-    lsSet("pbv_custom", customSel);
-    rebuildDefs();
+    cc.sel = inp.checked ? cc.sel.concat(id) : cc.sel.filter(x => x !== id);
+    saveCustoms();
+    rebuildDefs(cc.id);
   });
-  if (customSel.length) {
+  if (cc.sel.length) {
     const clr = document.createElement("div"); clr.style.gridColumn = "1 / -1";
     clr.innerHTML = `<button type="button" class="cbtn">Clear all</button>`;
-    clr.querySelector("button").onclick = () => { customSel = []; lsSet("pbv_custom", customSel); rebuildDefs(); };
+    clr.querySelector("button").onclick = () => { cc.sel = []; saveCustoms(); rebuildDefs(cc.id); };
     box.appendChild(clr);
   }
   return box;
 }
-function rebuildDefs() {                                // the chart list changed (custom chart): keep the scroll position of the custom chart
-  const c0 = charts.find(c => c.def.custom), top0 = c0 ? c0.el.getBoundingClientRect().top : 0;
+function rebuildDefs(id) {                              // a custom chart changed: keep that chart where it is on the screen
+  const c0 = charts.find(c => c.def.id === id), top0 = c0 ? c0.el.getBoundingClientRect().top : 0;
   defs = panelDefs(LOG); lastDefsSig = defsSig(); renderCharts();
-  const c1 = charts.find(c => c.def.custom);
+  const c1 = charts.find(c => c.def.id === id);
   if (c0 && c1) window.scrollBy(0, c1.el.getBoundingClientRect().top - top0);
 }
 function setYMode(m) {
@@ -1216,6 +1257,10 @@ function build() {
       if (d.id === "sTo" || d.id === "mTo") c.textContent = "Timeouts / s";
       if (d.available) c.onclick = () => { shown.has(d.id) ? shown.delete(d.id) : shown.add(d.id); c.classList.toggle("on"); saveShown(); renderCharts(); };
       g.appendChild(c);
+    }
+    if (gname === "Custom" && customCharts.length < CUSTOM_MAX) {
+      const add = document.createElement("span"); add.className = "chip add"; add.textContent = `+ Add chart (${customCharts.length}/${CUSTOM_MAX})`;
+      add.title = "A new chart where you choose the values"; add.onclick = addCustomChart; g.appendChild(add);
     }
     ch.appendChild(g);
   }
